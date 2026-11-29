@@ -127,6 +127,9 @@ function serializeClearSessionCookie(secure = false) {
 }
 
 async function ensureInitialAdmin(repo) {
+  if (typeof repo.initSchema === "function") {
+    await repo.initSchema();
+  }
   const email = process.env.ADMIN_EMAIL ? process.env.ADMIN_EMAIL.trim().toLowerCase() : "";
   const password = process.env.ADMIN_PASSWORD || "";
   if (!email || !password) {
