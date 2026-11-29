@@ -4,6 +4,8 @@ function createMemoryRepository() {
   let expenses = [];
   let nextId = 1;
   const budgets = new Map();
+  const admins = new Map();
+  let nextAdminId = 1;
 
   async function listExpenses({ category, from, to, sort = "date_desc" } = {}) {
     let result = expenses.filter((e) => {
@@ -140,6 +142,27 @@ function createMemoryRepository() {
     return { month, categories };
   }
 
+  async function findAdminByEmail(email) {
+    const normalized = String(email || "").trim().toLowerCase();
+    const admin = admins.get(normalized);
+    return admin ? { ...admin } : null;
+  }
+
+  async function createAdminIfMissing(email, passwordHash) {
+    const normalized = String(email || "").trim().toLowerCase();
+    if (admins.has(normalized)) {
+      return { ...admins.get(normalized) };
+    }
+    const admin = {
+      id: nextAdminId++,
+      email: normalized,
+      password_hash: passwordHash,
+      created_at: new Date().toISOString(),
+    };
+    admins.set(normalized, admin);
+    return { ...admin };
+  }
+
   return {
     listExpenses,
     getExpenseById,
@@ -151,6 +174,8 @@ function createMemoryRepository() {
     listBudgets,
     upsertBudget,
     getBudgetStatus,
+    findAdminByEmail,
+    createAdminIfMissing,
   };
 }
 

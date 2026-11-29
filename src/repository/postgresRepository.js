@@ -224,6 +224,30 @@ function createPostgresRepository(connectionString) {
     return { month, categories };
   }
 
+  async function findAdminByEmail(email) {
+    const normalized = String(email || "").trim().toLowerCase();
+    const { rows } = await db.query(
+      "SELECT id, email, password_hash, created_at FROM admins WHERE email = $1",
+      [normalized]
+    );
+    return rows[0] ? { ...rows[0], id: Number(rows[0].id) } : null;
+  }
+
+  async function createAdminIfMissing(email, passwordHash) {
+    const normalized = String(email || "").trim().toLowerCase();
+    const { rows } = await db.query(
+      `INSERT INTO admins (email, password_hash)
+       VALUES ($1, $2)
+       ON CONFLICT (email) DO NOTHING
+       RETURNING id, email, password_hash, created_at`,
+      [normalized, passwordHash]
+    );
+    if (rows[0]) {
+      return { ...rows[0], id: Number(rows[0].id) };
+    }
+    return findAdminByEmail(normalized);
+  }
+
   return {
     listExpenses,
     getExpenseById,
@@ -235,6 +259,8 @@ function createPostgresRepository(connectionString) {
     listBudgets,
     upsertBudget,
     getBudgetStatus,
+    findAdminByEmail,
+    createAdminIfMissing,
   };
 }
 
