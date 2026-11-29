@@ -180,4 +180,31 @@ describe("Postgres Repository", () => {
       overBudget: true,
     });
   });
+
+  test("findAdminByEmail and createAdminIfMissing use parameterized queries", async () => {
+    const createdAt = new Date("2026-11-29T10:00:00.000Z");
+    mockQuery.mockResolvedValueOnce({
+      rows: [
+        {
+          id: "1",
+          email: "admin@example.com",
+          password_hash: "$2a$10$hash",
+          created_at: createdAt,
+        },
+      ],
+    });
+
+    const created = await repo.createAdminIfMissing("Admin@Example.com", "$2a$10$hash");
+    expect(created).toEqual({
+      id: 1,
+      email: "admin@example.com",
+      password_hash: "$2a$10$hash",
+      created_at: createdAt,
+    });
+    expect(mockQuery.mock.calls[0][1]).toEqual(["admin@example.com", "$2a$10$hash"]);
+
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    const missing = await repo.findAdminByEmail("nobody@example.com");
+    expect(missing).toBeNull();
+  });
 });
