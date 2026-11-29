@@ -405,6 +405,7 @@
       </div>
       <div class="btn-row">
         <button type="button" id="exportCsvBtn" class="btn-secondary">Export CSV</button>
+        <button type="button" id="logoutBtn" class="btn-secondary">Logout</button>
       </div>
     </header>
 
@@ -548,6 +549,7 @@
     const filterSort = document.getElementById("filterSort");
     const clearFiltersBtn = document.getElementById("clearFiltersBtn");
     const exportCsvBtn = document.getElementById("exportCsvBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
 
     const budgetForm = document.getElementById("budgetForm");
     const budgetCategory = document.getElementById("budgetCategory");
@@ -625,6 +627,10 @@
           fetch("/api/budgets/status")
         ]);
 
+        if (expRes.status === 401 || sumRes.status === 401 || monthlyRes.status === 401 || budgetRes.status === 401) {
+          window.location.href = "/login";
+          return;
+        }
         if (!expRes.ok || !sumRes.ok || !monthlyRes.ok || !budgetRes.ok) {
           throw new Error("Failed to load expense data");
         }
@@ -958,6 +964,14 @@
     exportCsvBtn.addEventListener("click", () => {
       const query = buildFilterParams(true);
       window.location.href = "/api/export.csv" + (query ? "?" + query : "");
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } finally {
+        window.location.href = "/login";
+      }
     });
 
     loadData();
