@@ -11,10 +11,24 @@ const {
 } = require("./utils");
 const { createMemoryRepository } = require("./repository/memoryRepository");
 const { createPostgresRepository } = require("./repository/postgresRepository");
+const {
+  isProduction,
+  hashPassword,
+  verifyPassword,
+  createSessionToken,
+  getAuthenticatedAdmin,
+  isHttpsRequest,
+  serializeSessionCookie,
+  serializeClearSessionCookie,
+  ensureInitialAdmin,
+} = require("./auth");
 
 function createDefaultRepository() {
   if (process.env.DATABASE_URL) {
     return createPostgresRepository(process.env.DATABASE_URL);
+  }
+  if (isProduction()) {
+    throw new Error("DATABASE_URL environment variable is required in production");
   }
   return createMemoryRepository();
 }
@@ -90,11 +104,101 @@ function validateExpenseBody(body, existing = null) {
 
 function createApp(repo = createDefaultRepository()) {
   const app = express();
+  const publicDir = path.join(__dirname, "..", "public");
   app.use(express.json());
-  app.use(express.static(path.join(__dirname, "..", "public")));
 
   app.get("/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.get(["/login", "/login.html"], (req, res) => {
+    if (getAuthenticatedAdmin(req)) {
+      return res.redirect("/");
+    }
+    return res.sendFile(path.join(publicDir, "login.html"));
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+
+    if (!email || !password) {
+      return res.status(400).json({ error: "email and password are required" });
+    }
+
+    await ensureInitialAdmin(repo);
+    const admin = await repo.findAdminByEmail(email);
+    const valid = admin ? await verifyPassword(password, admin.password_hash) : false;
+    if (!valid) {
+      return res.status(401).json({ error: "invalid email or password" });
+    }
+
+    const token = createSessionToken(admin.email);
+    res.setHeader(
+      "Set-Cookie",
+      serializeSessionCookie(token, { secure: isHttpsRequest(req) })
+    );
+    return res.json({ ok: true, email: admin.email });
+  });
+
+  app.post("/api/auth/register", async (req, res) => {
+    const body = req.body || {};
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "valid email address is required" });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: "password must be at least 8 characters" });
+    }
+
+    const existing = await repo.findAdminByEmail(email);
+    if (existing) {
+      return res.status(409).json({ error: "an account with this email already exists" });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const admin = await repo.createAdminIfMissing(email, passwordHash);
+    const token = createSessionToken(admin.email);
+    res.setHeader(
+      "Set-Cookie",
+      serializeSessionCookie(token, { secure: isHttpsRequest(req) })
+    );
+    return res.status(201).json({ ok: true, email: admin.email });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    res.setHeader(
+      "Set-Cookie",
+      serializeClearSessionCookie(isHttpsRequest(req))
+    );
+    return res.json({ ok: true });
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    const admin = getAuthenticatedAdmin(req);
+    if (!admin) {
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    return res.json({ authenticated: true, email: admin.email });
+  });
+
+  app.get(["/", "/index.html"], (req, res) => {
+    if (!getAuthenticatedAdmin(req)) {
+      return res.redirect("/login");
+    }
+    return res.sendFile(path.join(publicDir, "index.html"));
+  });
+
+  app.use(express.static(publicDir, { index: false }));
+
+  app.use("/api", (req, res, next) => {
+    if (!getAuthenticatedAdmin(req)) {
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    return next();
   });
 
   app.get("/api/expenses", async (req, res) => {

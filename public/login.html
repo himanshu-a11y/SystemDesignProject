@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Tracker — Personal Ledger</title>
+  <style>
+    :root {
+      --emerald-deep: #0b261d;
+      --emerald-mid: #12382b;
+      --emerald-border: rgba(255, 255, 255, 0.12);
+      --mint: #4ade80;
+      --mint-soft: #bbf7d0;
+      --sage: #2d6a4f;
+      --sage-hover: #245740;
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --border: #e5e0d5;
+      --border-strong: #d4cec0;
+      --ink: #18181b;
+      --ink-muted: #57534e;
+      --ink-subtle: #78716c;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      min-height: 100vh;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: var(--emerald-deep);
+      border-bottom: 1px solid var(--emerald-border);
+      padding: 16px 24px;
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: #ffffff;
+      text-decoration: none;
+    }
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--mint);
+      color: var(--emerald-deep);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 800;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pill-ghost {
+      background: transparent;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .pill-ghost:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    .pill-mint {
+      background: var(--mint);
+      color: var(--emerald-deep);
+      border: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: filter 0.15s;
+    }
+    .pill-mint:hover {
+      filter: brightness(1.06);
+    }
+
+    /* Hero Section */
+    .hero {
+      background: linear-gradient(160deg, var(--emerald-deep) 0%, var(--emerald-mid) 100%);
+      color: #ffffff;
+      padding: 52px 24px 64px;
+    }
+    .hero-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .hero-eyebrow {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--mint);
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      font-size: clamp(2.15rem, 4vw, 3.1rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      margin-bottom: 16px;
+    }
+    .hero-lead {
+      font-size: 1.02rem;
+      color: rgba(255, 255, 255, 0.82);
+      max-width: 500px;
+      margin-bottom: 22px;
+    }
+    .hero-bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+    .hero-bullets li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.92rem;
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .check-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(74, 222, 128, 0.16);
+      color: var(--mint);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* Mini Ledger Preview inside Hero */
+    .preview-card {
+      background: var(--bg);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 16px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+      max-width: 470px;
+    }
+    .preview-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .preview-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--sage);
+    }
+    .preview-total {
+      font-size: 1.25rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .preview-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.83rem;
+      background: var(--surface);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .preview-cat {
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+      background: #f0ede6;
+      padding: 2px 7px;
+      border-radius: 4px;
+      margin-left: 8px;
+      font-weight: 600;
+    }
+    .preview-amt {
+      font-weight: 700;
+      color: var(--sage);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Auth Card */
+    .auth-card {
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 12px;
+      padding: 30px 28px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .form-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--sage);
+    }
+    .form-header h2 {
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .form-subtitle {
+      font-size: 0.86rem;
+      color: var(--ink-subtle);
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    input {
+      padding: 10px 13px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      font-size: 0.92rem;
+      font-family: inherit;
+      outline: none;
+      background: var(--surface);
+      color: var(--ink);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input::placeholder {
+      color: var(--ink-subtle);
+    }
+    input:focus {
+      border-color: var(--sage);
+      box-shadow: 0 0 0 3px rgba(45, 106, 79, 0.12);
+    }
+    button.btn-primary {
+      background: var(--ink);
+      color: #ffffff;
+      font-size: 0.94rem;
+      font-weight: 600;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-top: 2px;
+      font-family: inherit;
+    }
+    button.btn-primary:hover {
+      background: #27272a;
+    }
+    button.btn-primary:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    #error {
+      font-size: 0.84rem;
+      color: var(--danger);
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-weight: 500;
+      text-align: center;
+    }
+    #error:empty {
+      display: none;
+    }
+    .switch-mode {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--ink-subtle);
+    }
+    .switch-btn {
+      background: none;
+      border: none;
+      color: var(--sage);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      padding: 0;
+      font-family: inherit;
+    }
+    .switch-btn:hover {
+      text-decoration: underline;
+    }
+
+    /* Feature Strip */
+    .features-section {
+      padding: 48px 24px 56px;
+    }
+    .features-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .features-heading {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      margin-bottom: 20px;
+    }
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feature-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--sage);
+    }
+    .feature-card h3 {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .feature-card p {
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .footer {
+      border-top: 1px solid var(--border);
+      padding: 20px 24px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--ink-subtle);
+    }
+
+    @media (max-width: 900px) {
+      .hero-inner {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+      .features-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    @media (max-width: 560px) {
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+      .pill-ghost {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/login" class="brand-logo">
+        <span class="brand-badge">₹</span>
+        <span>Expense Tracker</span>
+      </a>
+      <div class="nav-actions">
+        <button type="button" id="navSignInBtn" class="pill-ghost">Sign in</button>
+        <button type="button" id="navRegisterBtn" class="pill-mint">Create account</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <span class="hero-eyebrow">Personal Ledger · Built for Clarity</span>
+        <h1>Expense tracking that feels effortless.</h1>
+        <p class="hero-lead">
+          Log daily expenses, monitor monthly category budgets, and visualize where every rupee goes — backed by PostgreSQL.
+        </p>
+        <ul class="hero-bullets">
+          <li><span class="check-dot">✓</span> Add, edit, filter, and sort expenses in seconds</li>
+          <li><span class="check-dot">✓</span> Monthly category budgets with live overspend alerts</li>
+          <li><span class="check-dot">✓</span> Interactive Chart.js breakdowns &amp; instant CSV export</li>
+        </ul>
+
+        <div class="preview-card" aria-hidden="true">
+          <div class="preview-top">
+            <span class="preview-label">Monthly Snapshot</span>
+            <span class="preview-total">₹4,850.00</span>
+          </div>
+          <div class="preview-rows">
+            <div class="preview-row">
+              <span>Team Lunch <span class="preview-cat">Food</span></span>
+              <span class="preview-amt">₹650.00</span>
+            </div>
+            <div class="preview-row">
+              <span>Metro Pass <span class="preview-cat">Travel</span></span>
+              <span class="preview-amt">₹1,200.00</span>
+            </div>
+            <div class="preview-row">
+              <span>DevOps Handbook <span class="preview-cat">Study</span></span>
+              <span class="preview-amt">₹3,000.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <main class="auth-card">
+        <div class="form-header">
+          <span id="formEyebrow" class="form-eyebrow">Welcome back</span>
+          <h2 id="formTitle">Sign in to Expense Tracker</h2>
+          <p id="formSubtitle" class="form-subtitle">Pick up where you left off.</p>
+        </div>
+
+        <p id="error" role="alert"></p>
+
+        <form id="authForm" autocomplete="off">
+          <div class="form-group">
+            <label for="email">Email address</label>
+            <input type="email" id="email" name="email" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" placeholder="Enter email" required />
+          </div>
+          <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" placeholder="Enter password" minlength="8" required />
+          </div>
+          <button type="submit" id="submitBtn" class="btn-primary">Sign in</button>
+        </form>
+
+        <p class="switch-mode">
+          <span id="switchPrompt">New to Expense Tracker?</span>
+          <button type="button" id="switchBtn" class="switch-btn">Create an account</button>
+        </p>
+      </main>
+    </div>
+  </section>
+
+  <section class="features-section">
+    <div class="features-inner">
+      <h2 class="features-heading">Everything you need to stay on budget</h2>
+      <div class="features-grid">
+        <article class="feature-card">
+          <span class="feature-tag">Expense CRUD</span>
+          <h3>Fast Logging &amp; Filters</h3>
+          <p>Add, edit, and delete expenses with category filters, date ranges, and sorting.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-tag">Budgets</span>
+          <h3>Monthly Category Caps</h3>
+          <p>Set spending limits per category with progress bars that alert you when over budget.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-tag">Analytics</span>
+          <h3>Visual Charts</h3>
+          <p>Spot trends immediately with category doughnut and monthly bar charts.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-tag">Persistence</span>
+          <h3>PostgreSQL &amp; CSV</h3>
+          <p>All records persist safely in PostgreSQL and export cleanly to CSV anytime.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    Expense Tracker · Node.js, Express, PostgreSQL, Docker &amp; Vercel
+  </footer>
+
+  <script>
+    const authForm = document.getElementById("authForm");
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+    const submitBtn = document.getElementById("submitBtn");
+    const errorEl = document.getElementById("error");
+    const formEyebrow = document.getElementById("formEyebrow");
+    const formTitle = document.getElementById("formTitle");
+    const formSubtitle = document.getElementById("formSubtitle");
+    const switchPrompt = document.getElementById("switchPrompt");
+    const switchBtn = document.getElementById("switchBtn");
+    const navSignInBtn = document.getElementById("navSignInBtn");
+    const navRegisterBtn = document.getElementById("navRegisterBtn");
+
+    let mode = "login";
+
+    function updateMode(nextMode, focusEmail = false) {
+      mode = nextMode;
+      errorEl.textContent = "";
+      if (mode === "register") {
+        document.title = "Create account — Expense Tracker";
+        formEyebrow.textContent = "Get started";
+        formTitle.textContent = "Create your account";
+        formSubtitle.textContent = "Start tracking your expenses in seconds.";
+        submitBtn.textContent = "Create account";
+        switchPrompt.textContent = "Already have an account?";
+        switchBtn.textContent = "Sign in";
+      } else {
+        document.title = "Expense Tracker — Personal Ledger";
+        formEyebrow.textContent = "Welcome back";
+        formTitle.textContent = "Sign in to Expense Tracker";
+        formSubtitle.textContent = "Pick up where you left off.";
+        submitBtn.textContent = "Sign in";
+        switchPrompt.textContent = "New to Expense Tracker?";
+        switchBtn.textContent = "Create an account";
+      }
+      if (focusEmail) {
+        emailInput.focus();
+      }
+    }
+
+    switchBtn.addEventListener("click", () => {
+      updateMode(mode === "login" ? "register" : "login", true);
+    });
+
+    navSignInBtn.addEventListener("click", () => updateMode("login", true));
+    navRegisterBtn.addEventListener("click", () => updateMode("register", true));
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorEl.textContent = "";
+      submitBtn.disabled = true;
+      submitBtn.textContent = mode === "register" ? "Creating account..." : "Signing in...";
+
+      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: emailInput.value.trim(),
+            password: passwordInput.value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || "Authentication failed");
+        }
+        window.location.href = "/";
+      } catch (err) {
+        errorEl.textContent = err.message || "Unable to continue";
+        submitBtn.disabled = false;
+        submitBtn.textContent = mode === "register" ? "Create account" : "Sign in";
+      }
+    });
+  </script>
+</body>
+</html>
