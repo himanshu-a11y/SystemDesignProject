@@ -154,6 +154,9 @@ function createApp(repo = createDefaultRepository()) {
       return res.status(400).json({ error: "password must be at least 8 characters" });
     }
 
+    if (typeof repo.initSchema === "function") {
+      await repo.initSchema();
+    }
     const existing = await repo.findAdminByEmail(email);
     if (existing) {
       return res.status(409).json({ error: "an account with this email already exists" });
