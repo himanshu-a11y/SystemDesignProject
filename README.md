@@ -12,6 +12,7 @@ A full-stack Expense Tracker web application built with Node.js, Express, Postgr
 
 ## Features
 
+- **Authentication**: Sign in or create an account (`bcryptjs` password hashing + signed `HttpOnly` session cookies) protecting the tracker UI and all `/api/*` endpoints.
 - **Expense CRUD**: Add, edit (`PUT`), and delete (`DELETE`) expenses with title, amount, category (`Food`, `Travel`, `Study`, `Shopping`, `Other`), and ISO date.
 - **Filtering & Sorting**: Filter expenses by category or date range (`from` / `to`) and sort by date or amount.
 - **Monthly Category Budgets**: Set monthly spending limits per category with progress bars that turn red when over budget.
@@ -58,7 +59,8 @@ Requires **Node.js 20+** (or **Docker Desktop** for the containerized Postgres s
 git clone https://github.com/himanshu-a11y/SystemDesignProject.git
 cd SystemDesignProject
 npm install
-cp .env.example .env   # optional: set DATABASE_URL to use Postgres
+cp .env.example .env   # set DATABASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD, SESSION_SECRET
+npm run db:init        # initializes tables and seeds admin when DATABASE_URL is set
 npm start
 ```
 
@@ -81,7 +83,10 @@ See [.env.example](.env.example) for a template and instructions on getting a fr
 | Variable | Description | Default |
 |---|---|---|
 | `PORT` | HTTP server port | `3000` |
-| `DATABASE_URL` | PostgreSQL connection string (falls back to in-memory store if unset) | *(empty)* |
+| `DATABASE_URL` | PostgreSQL connection string (**required in production**; falls back to in-memory only in local dev/tests) | *(empty)* |
+| `ADMIN_EMAIL` | Initial account email seeded into the `admins` table | *(empty)* |
+| `ADMIN_PASSWORD` | Initial account password (hashed with `bcryptjs` on seed) | *(empty)* |
+| `SESSION_SECRET` | Secret key (≥ 16 chars) for signing `HttpOnly` session cookies (**required in production**) | *(dev fallback)* |
 
 ---
 
@@ -89,6 +94,7 @@ See [.env.example](.env.example) for a template and instructions on getting a fr
 
 - `express`: Web framework handling REST API routes, validation, and static file serving.
 - `pg`: PostgreSQL client using a singleton `Pool` (`max: 3`) and parameterized queries for Neon and Docker Postgres.
+- `bcryptjs`: Password hashing and verification for accounts stored in PostgreSQL.
 - `jest` *(dev)*: Test runner executing unit/integration tests and enforcing coverage thresholds.
 - `supertest` *(dev)*: HTTP assertion library for testing Express endpoints against the memory repository.
 - `eslint` *(dev)*: Linter checking code quality across `src/`, `api/`, and `tests/`.
@@ -100,8 +106,12 @@ See [.env.example](.env.example) for a template and instructions on getting a fr
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/health` | Returns `{"status":"ok"}` for healthchecks |
-| `GET` | `/api/expenses` | List expenses (`?category=&from=&to=&sort=`) |
+| `GET` | `/health` | Public healthcheck, returns `{"status":"ok"}` |
+| `POST` | `/api/auth/login` | Sign in with `{ email, password }`, sets `HttpOnly` session cookie |
+| `POST` | `/api/auth/register` | Create an account with `{ email, password }` (≥ 8 chars), sets session cookie |
+| `POST` | `/api/auth/logout` | Clear the session cookie |
+| `GET` | `/api/auth/me` | Check current authenticated session (`401` if unauthenticated) |
+| `GET` | `/api/expenses` | List expenses (`?category=&from=&to=&sort=`) *(auth required)* |
 | `POST` | `/api/expenses` | Create expense (`title`, `amount`, `category`, optional `date`) |
 | `PUT` | `/api/expenses/:id` | Update an existing expense |
 | `DELETE` | `/api/expenses/:id` | Delete an expense by ID |
