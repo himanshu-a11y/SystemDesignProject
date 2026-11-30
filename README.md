@@ -80,13 +80,13 @@ docker compose up --build
 
 See [.env.example](.env.example) for a template and instructions on getting a free Neon connection string, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for full Neon + Vercel setup.
 
-| Variable | Description | Default |
+| Variable | Description | Required |
 |---|---|---|
-| `PORT` | HTTP server port | `3000` |
-| `DATABASE_URL` | PostgreSQL connection string (**required in production**; falls back to in-memory only in local dev/tests) | *(empty)* |
-| `ADMIN_EMAIL` | Initial account email seeded into the `admins` table | *(empty)* |
-| `ADMIN_PASSWORD` | Initial account password (hashed with `bcryptjs` on seed) | *(empty)* |
-| `SESSION_SECRET` | Secret key (≥ 16 chars) for signing `HttpOnly` session cookies (**required in production**) | *(dev fallback)* |
+| `PORT` | HTTP server port (defaults to `3000`) | No |
+| `DATABASE_URL` | PostgreSQL connection string (Neon or Docker Postgres) | Yes *(in production)* |
+| `ADMIN_EMAIL` | Initial account email seeded into the `admins` table | Optional |
+| `ADMIN_PASSWORD` | Initial account password (hashed with `bcryptjs` on seed) | Optional |
+| `SESSION_SECRET` | Secret key (≥ 16 chars) for signing `HttpOnly` session cookies | Yes *(in production)* |
 
 ---
 
