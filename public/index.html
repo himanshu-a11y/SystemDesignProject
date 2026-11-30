@@ -394,6 +394,24 @@
       position: relative;
       height: 220px;
     }
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .pagination-info {
+      font-size: 0.82rem;
+      color: var(--ink-subtle);
+      font-variant-numeric: tabular-nums;
+    }
+    button.btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -528,6 +546,11 @@
             <button type="button" id="clearFiltersBtn" class="btn-secondary">Clear Filters</button>
           </div>
           <ul id="list"></ul>
+          <div id="pagination" class="pagination" style="display: none;">
+            <button type="button" id="prevPageBtn" class="btn-secondary">Previous</button>
+            <span id="pageInfo" class="pagination-info"></span>
+            <button type="button" id="nextPageBtn" class="btn-secondary">Next</button>
+          </div>
         </section>
       </div>
     </div>
@@ -558,10 +581,17 @@
     const budgetListEl = document.getElementById("budgetList");
 
     const listEl = document.getElementById("list");
+    const paginationEl = document.getElementById("pagination");
+    const prevPageBtn = document.getElementById("prevPageBtn");
+    const nextPageBtn = document.getElementById("nextPageBtn");
+    const pageInfoEl = document.getElementById("pageInfo");
     const errorEl = document.getElementById("error");
     const totalSpentEl = document.getElementById("totalSpent");
     const categorySummaryEl = document.getElementById("categorySummary");
 
+    const PAGE_SIZE = 6;
+    let currentPage = 1;
+    let allExpenses = [];
     let editingId = null;
     let categoryChartInstance = null;
     let monthlyChartInstance = null;
@@ -804,9 +834,11 @@
     }
 
     function renderExpenses(expenses) {
+      allExpenses = expenses || [];
       listEl.replaceChildren();
 
-      if (!expenses || expenses.length === 0) {
+      if (allExpenses.length === 0) {
+        paginationEl.style.display = "none";
         const empty = document.createElement("li");
         empty.className = "empty-state";
         empty.textContent = "No expenses found.";
@@ -814,7 +846,23 @@
         return;
       }
 
-      expenses.forEach((item) => {
+      const totalPages = Math.max(1, Math.ceil(allExpenses.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = allExpenses.slice(startIdx, startIdx + PAGE_SIZE);
+
+      if (allExpenses.length > PAGE_SIZE) {
+        paginationEl.style.display = "flex";
+        pageInfoEl.textContent = "Page " + currentPage + " of " + totalPages + " (" + allExpenses.length + " items)";
+        prevPageBtn.disabled = currentPage <= 1;
+        nextPageBtn.disabled = currentPage >= totalPages;
+      } else {
+        paginationEl.style.display = "none";
+      }
+
+      pageItems.forEach((item) => {
         const li = document.createElement("li");
 
         const infoDiv = document.createElement("div");
@@ -947,6 +995,7 @@
 
     [filterCategory, filterFrom, filterTo, filterSort].forEach((el) => {
       el.addEventListener("change", () => {
+        currentPage = 1;
         clearError();
         loadData();
       });
@@ -957,8 +1006,24 @@
       filterFrom.value = "";
       filterTo.value = "";
       filterSort.value = "date_desc";
+      currentPage = 1;
       clearError();
       loadData();
+    });
+
+    prevPageBtn.addEventListener("click", () => {
+      if (currentPage > 1) {
+        currentPage -= 1;
+        renderExpenses(allExpenses);
+      }
+    });
+
+    nextPageBtn.addEventListener("click", () => {
+      const totalPages = Math.ceil(allExpenses.length / PAGE_SIZE);
+      if (currentPage < totalPages) {
+        currentPage += 1;
+        renderExpenses(allExpenses);
+      }
     });
 
     exportCsvBtn.addEventListener("click", () => {
