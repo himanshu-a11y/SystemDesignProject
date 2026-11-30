@@ -84,8 +84,8 @@ See [.env.example](.env.example) for a template and instructions on getting a fr
 |---|---|---|
 | `PORT` | HTTP server port (defaults to `3000`) | No |
 | `DATABASE_URL` | PostgreSQL connection string (Neon or Docker Postgres) | Yes *(in production)* |
-| `ADMIN_EMAIL` | Initial account email seeded into the `admins` table | Optional |
-| `ADMIN_PASSWORD` | Initial account password (hashed with `bcryptjs` on seed) | Optional |
+| `EMAIL` | Initial account email seeded into the `admins` table | Optional |
+| `PASSWORD` | Initial account password (hashed with `bcryptjs` on seed) | Optional |
 | `SESSION_SECRET` | Secret key (≥ 16 chars) for signing `HttpOnly` session cookies | Yes *(in production)* |
 
 ---
