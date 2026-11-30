@@ -51,9 +51,9 @@ function formatBudgetRow(row) {
   };
 }
 
-function buildWhere({ category, from, to }) {
-  const conditions = [];
-  const params = [];
+function buildWhere({ userId, category, from, to }) {
+  const conditions = ["user_id = $1"];
+  const params = [userId];
 
   if (category) {
     params.push(category);
@@ -68,8 +68,7 @@ function buildWhere({ category, from, to }) {
     conditions.push(`date <= $${params.length}`);
   }
 
-  const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-  return { whereSql, params };
+  return { whereSql: `WHERE ${conditions.join(" AND ")}`, params };
 }
 
 function createPostgresRepository(connectionString) {
@@ -80,8 +79,15 @@ function createPostgresRepository(connectionString) {
     if (!schemaPromise) {
       schemaPromise = db
         .query(
-          `CREATE TABLE IF NOT EXISTS expenses (
+          `CREATE TABLE IF NOT EXISTS admins (
              id SERIAL PRIMARY KEY,
+             email TEXT NOT NULL UNIQUE,
+             password_hash TEXT NOT NULL,
+             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+           );
+           CREATE TABLE IF NOT EXISTS expenses (
+             id SERIAL PRIMARY KEY,
+             user_id INTEGER REFERENCES admins(id) ON DELETE CASCADE,
              title TEXT NOT NULL,
              amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
              category TEXT NOT NULL CHECK (category IN ('Food', 'Travel', 'Study', 'Shopping', 'Other')),
@@ -89,18 +95,38 @@ function createPostgresRepository(connectionString) {
              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
            );
            CREATE TABLE IF NOT EXISTS budgets (
-             category TEXT PRIMARY KEY CHECK (category IN ('Food', 'Travel', 'Study', 'Shopping', 'Other')),
+             user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+             category TEXT NOT NULL CHECK (category IN ('Food', 'Travel', 'Study', 'Shopping', 'Other')),
              amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
-             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+             PRIMARY KEY (user_id, category)
            );
-           CREATE TABLE IF NOT EXISTS admins (
-             id SERIAL PRIMARY KEY,
-             email TEXT NOT NULL UNIQUE,
-             password_hash TEXT NOT NULL,
-             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-           );
+           ALTER TABLE expenses ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES admins(id) ON DELETE CASCADE;
+           ALTER TABLE budgets ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES admins(id) ON DELETE CASCADE;
+           CREATE INDEX IF NOT EXISTS idx_expenses_user_id ON expenses (user_id);
            CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses (date);
-           CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses (category);`
+           CREATE INDEX IF NOT EXISTS idx_expenses_category ON expenses (category);
+           DO $$
+           DECLARE
+             first_admin_id INTEGER;
+             pk_cols INTEGER;
+           BEGIN
+             SELECT id INTO first_admin_id FROM admins ORDER BY id ASC LIMIT 1;
+             IF first_admin_id IS NOT NULL THEN
+               UPDATE expenses SET user_id = first_admin_id WHERE user_id IS NULL;
+               UPDATE budgets SET user_id = first_admin_id WHERE user_id IS NULL;
+             ELSE
+               DELETE FROM budgets WHERE user_id IS NULL;
+             END IF;
+             SELECT array_length(conkey, 1) INTO pk_cols
+             FROM pg_constraint
+             WHERE conrelid = 'budgets'::regclass AND contype = 'p';
+             IF pk_cols = 1 THEN
+               ALTER TABLE budgets DROP CONSTRAINT budgets_pkey;
+               ALTER TABLE budgets ALTER COLUMN user_id SET NOT NULL;
+               ALTER TABLE budgets ADD PRIMARY KEY (user_id, category);
+             END IF;
+           END $$;`
         )
         .catch((err) => {
           schemaPromise = null;
@@ -110,8 +136,8 @@ function createPostgresRepository(connectionString) {
     return schemaPromise;
   }
 
-  async function listExpenses({ category, from, to, sort = "date_desc" } = {}) {
-    const { whereSql, params } = buildWhere({ category, from, to });
+  async function listExpenses(userId, { category, from, to, sort = "date_desc" } = {}) {
+    const { whereSql, params } = buildWhere({ userId, category, from, to });
     const orderBy = SORT_CLAUSES[sort] || SORT_CLAUSES.date_desc;
     const sql = `
       SELECT id, title, amount, category, TO_CHAR(date, 'YYYY-MM-DD') AS date, created_at
@@ -123,44 +149,47 @@ function createPostgresRepository(connectionString) {
     return rows.map(formatExpenseRow);
   }
 
-  async function getExpenseById(id) {
+  async function getExpenseById(userId, id) {
     const { rows } = await db.query(
       `SELECT id, title, amount, category, TO_CHAR(date, 'YYYY-MM-DD') AS date, created_at
        FROM expenses
-       WHERE id = $1`,
-      [id]
+       WHERE id = $1 AND user_id = $2`,
+      [id, userId]
     );
     return rows[0] ? formatExpenseRow(rows[0]) : null;
   }
 
-  async function createExpense({ title, amount, category, date }) {
+  async function createExpense(userId, { title, amount, category, date }) {
     const { rows } = await db.query(
-      `INSERT INTO expenses (title, amount, category, date)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO expenses (user_id, title, amount, category, date)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING id, title, amount, category, TO_CHAR(date, 'YYYY-MM-DD') AS date, created_at`,
-      [title, round2(amount), category, date]
+      [userId, title, round2(amount), category, date]
     );
     return formatExpenseRow(rows[0]);
   }
 
-  async function updateExpense(id, { title, amount, category, date }) {
+  async function updateExpense(userId, id, { title, amount, category, date }) {
     const { rows } = await db.query(
       `UPDATE expenses
        SET title = $1, amount = $2, category = $3, date = $4
-       WHERE id = $5
+       WHERE id = $5 AND user_id = $6
        RETURNING id, title, amount, category, TO_CHAR(date, 'YYYY-MM-DD') AS date, created_at`,
-      [title, round2(amount), category, date, id]
+      [title, round2(amount), category, date, id, userId]
     );
     return rows[0] ? formatExpenseRow(rows[0]) : null;
   }
 
-  async function deleteExpense(id) {
-    const result = await db.query("DELETE FROM expenses WHERE id = $1", [id]);
+  async function deleteExpense(userId, id) {
+    const result = await db.query(
+      "DELETE FROM expenses WHERE id = $1 AND user_id = $2",
+      [id, userId]
+    );
     return result.rowCount > 0;
   }
 
-  async function getSummary({ from, to } = {}) {
-    const { whereSql, params } = buildWhere({ from, to });
+  async function getSummary(userId, { from, to } = {}) {
+    const { whereSql, params } = buildWhere({ userId, from, to });
     const { rows } = await db.query(
       `SELECT category, SUM(amount) AS total, COUNT(*)::int AS count
        FROM expenses
@@ -183,12 +212,14 @@ function createPostgresRepository(connectionString) {
     return { total, count, byCategory };
   }
 
-  async function getMonthlySummary() {
+  async function getMonthlySummary(userId) {
     const { rows } = await db.query(
       `SELECT TO_CHAR(date, 'YYYY-MM') AS month, SUM(amount) AS total, COUNT(*)::int AS count
        FROM expenses
+       WHERE user_id = $1
        GROUP BY TO_CHAR(date, 'YYYY-MM')
-       ORDER BY month ASC`
+       ORDER BY month ASC`,
+      [userId]
     );
 
     return rows.map((row) => ({
@@ -198,9 +229,10 @@ function createPostgresRepository(connectionString) {
     }));
   }
 
-  async function listBudgets() {
+  async function listBudgets(userId) {
     const { rows } = await db.query(
-      "SELECT category, amount, updated_at FROM budgets"
+      "SELECT category, amount, updated_at FROM budgets WHERE user_id = $1",
+      [userId]
     );
     const formatted = rows.map(formatBudgetRow);
     return formatted.sort(
@@ -208,28 +240,28 @@ function createPostgresRepository(connectionString) {
     );
   }
 
-  async function upsertBudget(category, amount) {
+  async function upsertBudget(userId, category, amount) {
     const { rows } = await db.query(
-      `INSERT INTO budgets (category, amount, updated_at)
-       VALUES ($1, $2, NOW())
-       ON CONFLICT (category)
+      `INSERT INTO budgets (user_id, category, amount, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (user_id, category)
        DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
        RETURNING category, amount, updated_at`,
-      [category, round2(amount)]
+      [userId, category, round2(amount)]
     );
     return formatBudgetRow(rows[0]);
   }
 
-  async function getBudgetStatus(month) {
+  async function getBudgetStatus(userId, month) {
     const [spentRes, budgetRes] = await Promise.all([
       db.query(
         `SELECT category, SUM(amount) AS spent
          FROM expenses
-         WHERE TO_CHAR(date, 'YYYY-MM') = $1
+         WHERE user_id = $1 AND TO_CHAR(date, 'YYYY-MM') = $2
          GROUP BY category`,
-        [month]
+        [userId, month]
       ),
-      db.query("SELECT category, amount FROM budgets"),
+      db.query("SELECT category, amount FROM budgets WHERE user_id = $1", [userId]),
     ]);
 
     const spentByCat = {};

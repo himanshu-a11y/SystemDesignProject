@@ -54,13 +54,13 @@ describe("Admin Authentication", () => {
       .post("/api/auth/login")
       .send({ email: "admin@example.com", password: "secret-pass-99" });
     expect(goodLogin.status).toBe(200);
-    expect(goodLogin.body).toEqual({ ok: true, email: "admin@example.com" });
+    expect(goodLogin.body).toEqual({ ok: true, id: 1, email: "admin@example.com" });
     const setCookie = goodLogin.headers["set-cookie"]?.[0] || "";
     expect(setCookie).toContain("HttpOnly");
 
     const meRes = await agent.get("/api/auth/me");
     expect(meRes.status).toBe(200);
-    expect(meRes.body).toEqual({ authenticated: true, email: "admin@example.com" });
+    expect(meRes.body).toEqual({ authenticated: true, id: 1, email: "admin@example.com" });
 
     const homeRes = await agent.get("/");
     expect(homeRes.status).toBe(200);
@@ -90,17 +90,66 @@ describe("Admin Authentication", () => {
       .post("/api/auth/register")
       .send({ email: "new@example.com", password: "strong-password-1" });
     expect(created.status).toBe(201);
-    expect(created.body).toEqual({ ok: true, email: "new@example.com" });
+    expect(created.body).toEqual({ ok: true, id: 1, email: "new@example.com" });
     expect(created.headers["set-cookie"]?.[0] || "").toContain("HttpOnly");
 
     const meRes = await agent.get("/api/auth/me");
     expect(meRes.status).toBe(200);
-    expect(meRes.body).toEqual({ authenticated: true, email: "new@example.com" });
+    expect(meRes.body).toEqual({ authenticated: true, id: 1, email: "new@example.com" });
 
     const duplicate = await request(app)
       .post("/api/auth/register")
       .send({ email: "new@example.com", password: "another-password-1" });
     expect(duplicate.status).toBe(409);
+  });
+
+  test("isolates expenses, summaries, and budgets per user on the same device", async () => {
+    const repo = createMemoryRepository();
+    const app = createApp(repo);
+
+    // User A registers and adds an expense + budget
+    const agentA = request.agent(app);
+    await agentA
+      .post("/api/auth/register")
+      .send({ email: "usera@example.com", password: "passwordA123" });
+    const expA = await agentA
+      .post("/api/expenses")
+      .send({ title: "User A Coffee", amount: 120, category: "Food" });
+    expect(expA.status).toBe(201);
+    await agentA.put("/api/budgets/Food").send({ amount: 500 });
+
+    // User B registers on the same app/device and should see empty data
+    const agentB = request.agent(app);
+    await agentB
+      .post("/api/auth/register")
+      .send({ email: "userb@example.com", password: "passwordB123" });
+
+    const listB = await agentB.get("/api/expenses");
+    expect(listB.status).toBe(200);
+    expect(listB.body).toEqual([]);
+
+    const sumB = await agentB.get("/api/summary");
+    expect(sumB.body).toEqual({ total: 0, count: 0, byCategory: {} });
+
+    const budgetsB = await agentB.get("/api/budgets");
+    expect(budgetsB.body).toEqual([]);
+
+    // User B cannot update or delete User A's expense
+    const editOther = await agentB
+      .put(`/api/expenses/${expA.body.id}`)
+      .send({ title: "Hacked", amount: 1, category: "Other" });
+    expect(editOther.status).toBe(404);
+
+    const delOther = await agentB.delete(`/api/expenses/${expA.body.id}`);
+    expect(delOther.status).toBe(404);
+
+    // User B adds their own expense; User A still only sees User A's expense
+    await agentB
+      .post("/api/expenses")
+      .send({ title: "User B Book", amount: 300, category: "Study" });
+
+    const listA = await agentA.get("/api/expenses");
+    expect(listA.body.map((e) => e.title)).toEqual(["User A Coffee"]);
   });
 });
 

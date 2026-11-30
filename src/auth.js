@@ -36,8 +36,14 @@ function signPayload(encodedPayload) {
     .digest("base64url");
 }
 
-function createSessionToken(email) {
+function createSessionToken(user) {
+  const userId = typeof user === "object" && user !== null ? Number(user.id) : null;
+  const email = typeof user === "object" && user !== null ? user.email : user;
+  if (!Number.isInteger(userId) || userId <= 0 || !email) {
+    throw new Error("Valid user id and email are required for session token");
+  }
   const payload = {
+    userId,
     email: String(email).toLowerCase(),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
@@ -63,13 +69,19 @@ function verifySessionToken(token) {
 
   try {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (!payload || !payload.email || typeof payload.exp !== "number") {
+    if (
+      !payload ||
+      !Number.isInteger(payload.userId) ||
+      payload.userId <= 0 ||
+      !payload.email ||
+      typeof payload.exp !== "number"
+    ) {
       return null;
     }
     if (payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return { email: payload.email };
+    return { id: payload.userId, email: payload.email };
   } catch {
     return null;
   }

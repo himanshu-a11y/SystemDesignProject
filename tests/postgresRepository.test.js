@@ -49,7 +49,7 @@ describe("Postgres Repository", () => {
       ],
     });
 
-    const result = await repo.listExpenses({
+    const result = await repo.listExpenses(1, {
       category: "Food",
       from: "2026-11-01",
       to: "2026-11-30",
@@ -58,9 +58,9 @@ describe("Postgres Repository", () => {
 
     expect(mockQuery).toHaveBeenCalledTimes(1);
     const [sql, params] = mockQuery.mock.calls[0];
-    expect(sql).toContain("WHERE category = $1 AND date >= $2 AND date <= $3");
+    expect(sql).toContain("WHERE user_id = $1 AND category = $2 AND date >= $3 AND date <= $4");
     expect(sql).toContain("ORDER BY amount DESC, id DESC");
-    expect(params).toEqual(["Food", "2026-11-01", "2026-11-30"]);
+    expect(params).toEqual([1, "Food", "2026-11-01", "2026-11-30"]);
     expect(result).toEqual([
       {
         id: 1,
@@ -84,7 +84,7 @@ describe("Postgres Repository", () => {
     };
 
     mockQuery.mockResolvedValueOnce({ rows: [row] });
-    const created = await repo.createExpense({
+    const created = await repo.createExpense(1, {
       title: "Book",
       amount: 300,
       category: "Study",
@@ -94,13 +94,13 @@ describe("Postgres Repository", () => {
     expect(created.amount).toBe(300);
 
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    expect(await repo.getExpenseById(999)).toBeNull();
+    expect(await repo.getExpenseById(1, 999)).toBeNull();
 
     mockQuery.mockResolvedValueOnce({ rows: [row] });
-    expect((await repo.getExpenseById(2)).title).toBe("Book");
+    expect((await repo.getExpenseById(1, 2)).title).toBe("Book");
 
     mockQuery.mockResolvedValueOnce({ rows: [{ ...row, amount: "350.00" }] });
-    const updated = await repo.updateExpense(2, {
+    const updated = await repo.updateExpense(1, 2, {
       title: "Book",
       amount: 350,
       category: "Study",
@@ -110,7 +110,7 @@ describe("Postgres Repository", () => {
 
     mockQuery.mockResolvedValueOnce({ rows: [] });
     expect(
-      await repo.updateExpense(999, {
+      await repo.updateExpense(1, 999, {
         title: "X",
         amount: 10,
         category: "Other",
@@ -119,10 +119,10 @@ describe("Postgres Repository", () => {
     ).toBeNull();
 
     mockQuery.mockResolvedValueOnce({ rowCount: 1 });
-    expect(await repo.deleteExpense(2)).toBe(true);
+    expect(await repo.deleteExpense(1, 2)).toBe(true);
 
     mockQuery.mockResolvedValueOnce({ rowCount: 0 });
-    expect(await repo.deleteExpense(999)).toBe(false);
+    expect(await repo.deleteExpense(1, 999)).toBe(false);
   });
 
   test("getSummary and getMonthlySummary aggregate SQL results", async () => {
@@ -132,7 +132,7 @@ describe("Postgres Repository", () => {
         { category: "Travel", total: "50.00", count: 1 },
       ],
     });
-    const summary = await repo.getSummary({ from: "2026-11-01" });
+    const summary = await repo.getSummary(1, { from: "2026-11-01" });
     expect(summary).toEqual({
       total: 200.5,
       count: 3,
@@ -142,7 +142,7 @@ describe("Postgres Repository", () => {
     mockQuery.mockResolvedValueOnce({
       rows: [{ month: "2026-11", total: "200.50", count: 3 }],
     });
-    const monthly = await repo.getMonthlySummary();
+    const monthly = await repo.getMonthlySummary(1);
     expect(monthly).toEqual([{ month: "2026-11", total: 200.5, count: 3 }]);
   });
 
@@ -151,7 +151,7 @@ describe("Postgres Repository", () => {
     mockQuery.mockResolvedValueOnce({
       rows: [{ category: "Food", amount: "500.00", updated_at: updatedAt }],
     });
-    const upserted = await repo.upsertBudget("Food", 500);
+    const upserted = await repo.upsertBudget(1, "Food", 500);
     expect(upserted).toEqual({
       category: "Food",
       amount: 500,
@@ -164,13 +164,13 @@ describe("Postgres Repository", () => {
         { category: "Food", amount: "500.00", updated_at: updatedAt.toISOString() },
       ],
     });
-    const budgets = await repo.listBudgets();
+    const budgets = await repo.listBudgets(1);
     expect(budgets.map((b) => b.category)).toEqual(["Food", "Travel"]);
 
     mockQuery
       .mockResolvedValueOnce({ rows: [{ category: "Food", spent: "600.00" }] })
       .mockResolvedValueOnce({ rows: [{ category: "Food", amount: "500.00" }] });
-    const status = await repo.getBudgetStatus("2026-11");
+    const status = await repo.getBudgetStatus(1, "2026-11");
     const food = status.categories.find((c) => c.category === "Food");
     expect(food).toEqual({
       category: "Food",

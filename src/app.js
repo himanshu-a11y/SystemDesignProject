@@ -134,12 +134,12 @@ function createApp(repo = createDefaultRepository()) {
       return res.status(401).json({ error: "invalid email or password" });
     }
 
-    const token = createSessionToken(admin.email);
+    const token = createSessionToken({ id: admin.id, email: admin.email });
     res.setHeader(
       "Set-Cookie",
       serializeSessionCookie(token, { secure: isHttpsRequest(req) })
     );
-    return res.json({ ok: true, email: admin.email });
+    return res.json({ ok: true, id: admin.id, email: admin.email });
   });
 
   app.post("/api/auth/register", async (req, res) => {
@@ -164,12 +164,12 @@ function createApp(repo = createDefaultRepository()) {
 
     const passwordHash = await hashPassword(password);
     const admin = await repo.createAdminIfMissing(email, passwordHash);
-    const token = createSessionToken(admin.email);
+    const token = createSessionToken({ id: admin.id, email: admin.email });
     res.setHeader(
       "Set-Cookie",
       serializeSessionCookie(token, { secure: isHttpsRequest(req) })
     );
-    return res.status(201).json({ ok: true, email: admin.email });
+    return res.status(201).json({ ok: true, id: admin.id, email: admin.email });
   });
 
   app.post("/api/auth/logout", (req, res) => {
@@ -180,12 +180,19 @@ function createApp(repo = createDefaultRepository()) {
     return res.json({ ok: true });
   });
 
-  app.get("/api/auth/me", (req, res) => {
-    const admin = getAuthenticatedAdmin(req);
-    if (!admin) {
+  app.get("/api/auth/me", async (req, res) => {
+    const session = getAuthenticatedAdmin(req);
+    if (!session) {
       return res.status(401).json({ error: "unauthorized" });
     }
-    return res.json({ authenticated: true, email: admin.email });
+    if (typeof repo.initSchema === "function") {
+      await repo.initSchema();
+    }
+    const user = await repo.findAdminByEmail(session.email);
+    if (!user || user.id !== session.id) {
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    return res.json({ authenticated: true, id: user.id, email: user.email });
   });
 
   app.get(["/", "/index.html"], (req, res) => {
@@ -197,10 +204,19 @@ function createApp(repo = createDefaultRepository()) {
 
   app.use(express.static(publicDir, { index: false }));
 
-  app.use("/api", (req, res, next) => {
-    if (!getAuthenticatedAdmin(req)) {
+  app.use("/api", async (req, res, next) => {
+    const session = getAuthenticatedAdmin(req);
+    if (!session) {
       return res.status(401).json({ error: "unauthorized" });
     }
+    if (typeof repo.initSchema === "function") {
+      await repo.initSchema();
+    }
+    const user = await repo.findAdminByEmail(session.email);
+    if (!user || user.id !== session.id) {
+      return res.status(401).json({ error: "unauthorized" });
+    }
+    req.user = { id: user.id, email: user.email };
     return next();
   });
 
@@ -208,7 +224,7 @@ function createApp(repo = createDefaultRepository()) {
     const { error, filters } = parseExpenseFilters(req.query);
     if (error) return res.status(400).json({ error });
 
-    const expenses = await repo.listExpenses(filters);
+    const expenses = await repo.listExpenses(req.user.id, filters);
     res.json(expenses);
   });
 
@@ -216,7 +232,7 @@ function createApp(repo = createDefaultRepository()) {
     const { error, value } = validateExpenseBody(req.body);
     if (error) return res.status(400).json({ error });
 
-    const expense = await repo.createExpense(value);
+    const expense = await repo.createExpense(req.user.id, value);
     res.status(201).json(expense);
   });
 
@@ -226,7 +242,7 @@ function createApp(repo = createDefaultRepository()) {
       return res.status(400).json({ error: "invalid expense id" });
     }
 
-    const existing = await repo.getExpenseById(id);
+    const existing = await repo.getExpenseById(req.user.id, id);
     if (!existing) {
       return res.status(404).json({ error: "expense not found" });
     }
@@ -234,7 +250,7 @@ function createApp(repo = createDefaultRepository()) {
     const { error, value } = validateExpenseBody(req.body, existing);
     if (error) return res.status(400).json({ error });
 
-    const updated = await repo.updateExpense(id, value);
+    const updated = await repo.updateExpense(req.user.id, id, value);
     res.json(updated);
   });
 
@@ -244,7 +260,7 @@ function createApp(repo = createDefaultRepository()) {
       return res.status(400).json({ error: "invalid expense id" });
     }
 
-    const deleted = await repo.deleteExpense(id);
+    const deleted = await repo.deleteExpense(req.user.id, id);
     if (!deleted) {
       return res.status(404).json({ error: "expense not found" });
     }
@@ -259,7 +275,7 @@ function createApp(repo = createDefaultRepository()) {
     });
     if (error) return res.status(400).json({ error });
 
-    const summary = await repo.getSummary({
+    const summary = await repo.getSummary(req.user.id, {
       from: filters.from,
       to: filters.to,
     });
@@ -267,17 +283,17 @@ function createApp(repo = createDefaultRepository()) {
   });
 
   app.get("/api/summary/monthly", async (req, res) => {
-    const monthly = await repo.getMonthlySummary();
+    const monthly = await repo.getMonthlySummary(req.user.id);
     res.json(monthly);
   });
 
   app.get("/api/budgets", async (req, res) => {
-    const budgets = await repo.listBudgets();
+    const budgets = await repo.listBudgets(req.user.id);
     res.json(budgets);
   });
 
   app.get("/api/budgets/status", async (req, res) => {
-    const status = await repo.getBudgetStatus(currentMonthISO());
+    const status = await repo.getBudgetStatus(req.user.id, currentMonthISO());
     res.json(status);
   });
 
@@ -295,7 +311,7 @@ function createApp(repo = createDefaultRepository()) {
         .json({ error: "amount must be a number greater than or equal to 0" });
     }
 
-    const budget = await repo.upsertBudget(category, round2(amount));
+    const budget = await repo.upsertBudget(req.user.id, category, round2(amount));
     res.json(budget);
   });
 
@@ -303,7 +319,7 @@ function createApp(repo = createDefaultRepository()) {
     const { error, filters } = parseExpenseFilters(req.query);
     if (error) return res.status(400).json({ error });
 
-    const expenses = await repo.listExpenses(filters);
+    const expenses = await repo.listExpenses(req.user.id, filters);
     const csv = expensesToCsv(expenses);
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="expenses.csv"');

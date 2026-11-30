@@ -7,8 +7,13 @@ function createMemoryRepository() {
   const admins = new Map();
   let nextAdminId = 1;
 
-  async function listExpenses({ category, from, to, sort = "date_desc" } = {}) {
+  function budgetKey(userId, category) {
+    return `${userId}:${category}`;
+  }
+
+  async function listExpenses(userId, { category, from, to, sort = "date_desc" } = {}) {
     let result = expenses.filter((e) => {
+      if (e.user_id !== userId) return false;
       if (category && e.category !== category) return false;
       if (from && e.date < from) return false;
       if (to && e.date > to) return false;
@@ -31,14 +36,15 @@ function createMemoryRepository() {
     return result.map((e) => ({ ...e }));
   }
 
-  async function getExpenseById(id) {
-    const found = expenses.find((e) => e.id === id);
+  async function getExpenseById(userId, id) {
+    const found = expenses.find((e) => e.id === id && e.user_id === userId);
     return found ? { ...found } : null;
   }
 
-  async function createExpense({ title, amount, category, date }) {
+  async function createExpense(userId, { title, amount, category, date }) {
     const expense = {
       id: nextId++,
+      user_id: userId,
       title,
       amount: round2(amount),
       category,
@@ -49,8 +55,8 @@ function createMemoryRepository() {
     return { ...expense };
   }
 
-  async function updateExpense(id, { title, amount, category, date }) {
-    const index = expenses.findIndex((e) => e.id === id);
+  async function updateExpense(userId, id, { title, amount, category, date }) {
+    const index = expenses.findIndex((e) => e.id === id && e.user_id === userId);
     if (index === -1) return null;
     const updated = {
       ...expenses[index],
@@ -63,14 +69,15 @@ function createMemoryRepository() {
     return { ...updated };
   }
 
-  async function deleteExpense(id) {
+  async function deleteExpense(userId, id) {
     const before = expenses.length;
-    expenses = expenses.filter((e) => e.id !== id);
+    expenses = expenses.filter((e) => !(e.id === id && e.user_id === userId));
     return expenses.length !== before;
   }
 
-  async function getSummary({ from, to } = {}) {
+  async function getSummary(userId, { from, to } = {}) {
     const filtered = expenses.filter((e) => {
+      if (e.user_id !== userId) return false;
       if (from && e.date < from) return false;
       if (to && e.date > to) return false;
       return true;
@@ -86,9 +93,10 @@ function createMemoryRepository() {
     return { total, count: filtered.length, byCategory };
   }
 
-  async function getMonthlySummary() {
+  async function getMonthlySummary(userId) {
     const byMonth = new Map();
     for (const e of expenses) {
+      if (e.user_id !== userId) continue;
       const month = e.date.slice(0, 7);
       const entry = byMonth.get(month) || { month, total: 0, count: 0 };
       entry.total = round2(entry.total + e.amount);
@@ -100,33 +108,34 @@ function createMemoryRepository() {
     );
   }
 
-  async function listBudgets() {
-    return CATEGORIES.filter((cat) => budgets.has(cat)).map((cat) => ({
-      ...budgets.get(cat),
+  async function listBudgets(userId) {
+    return CATEGORIES.filter((cat) => budgets.has(budgetKey(userId, cat))).map((cat) => ({
+      ...budgets.get(budgetKey(userId, cat)),
     }));
   }
 
-  async function upsertBudget(category, amount) {
+  async function upsertBudget(userId, category, amount) {
     const record = {
+      user_id: userId,
       category,
       amount: round2(amount),
       updated_at: new Date().toISOString(),
     };
-    budgets.set(category, record);
+    budgets.set(budgetKey(userId, category), record);
     return { ...record };
   }
 
-  async function getBudgetStatus(month) {
+  async function getBudgetStatus(userId, month) {
     const spentByCat = {};
     for (const e of expenses) {
-      if (e.date.startsWith(month)) {
+      if (e.user_id === userId && e.date.startsWith(month)) {
         spentByCat[e.category] = round2((spentByCat[e.category] || 0) + e.amount);
       }
     }
 
     const categories = CATEGORIES.map((cat) => {
       const spent = spentByCat[cat] || 0;
-      const budgetRecord = budgets.get(cat);
+      const budgetRecord = budgets.get(budgetKey(userId, cat));
       const budget = budgetRecord ? budgetRecord.amount : null;
       const remaining = budget === null ? null : round2(budget - spent);
       const overBudget = budget === null ? false : spent > budget;
